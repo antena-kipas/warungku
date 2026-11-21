@@ -14,7 +14,7 @@ import os
 import sys
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import create_engine, func, inspect, select, text
 
 load_dotenv()
 
@@ -51,7 +51,11 @@ def main():
     jumlah_disalin = {}
     with sumber.connect() as baca, tujuan.begin() as tulis:
         for nama in URUTAN_TABEL:
-            baris = [dict(b._mapping) for b in baca.execute(select(tabel[nama]))]
+            # Ambil hanya kolom yang memang ada di file SQLite lama. Kolom yang ditambahkan
+            # belakangan (misalnya dibatalkan_pada) dibiarkan kosong di PostgreSQL.
+            kolom_sumber = {k['name'] for k in inspect(sumber).get_columns(nama)}
+            kolom_dipakai = [k for k in tabel[nama].columns if k.name in kolom_sumber]
+            baris = [dict(b._mapping) for b in baca.execute(select(*kolom_dipakai))]
             if baris:
                 tulis.execute(tabel[nama].insert(), baris)
             jumlah_disalin[nama] = len(baris)

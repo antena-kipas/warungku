@@ -106,8 +106,42 @@ class Penjualan(db.Model):
     waktu_transaksi = db.Column(db.DateTime, nullable=False, default=waktu_sekarang, index=True)
     tipe_penjualan = db.Column(db.String(10), nullable=False)  # 'Eceran' atau 'Grosir'
     total_belanja = db.Column(db.Integer, nullable=False)
+    # Kosong = struk sah. Terisi = struk dibatalkan pada jam tersebut.
+    # Struk yang dibatalkan TIDAK dihapus, supaya riwayatnya tetap bisa dilihat.
+    dibatalkan_pada = db.Column(db.DateTime, nullable=True)
 
     detail = db.relationship('DetailPenjualan', backref='penjualan', cascade='all, delete-orphan')
+
+    @property
+    def dibatalkan(self):
+        return self.dibatalkan_pada is not None
+
+    def ke_dict(self):
+        """Isi struk dalam bentuk yang dipakai layar kasir dan halaman riwayat."""
+        return {
+            'id_penjualan': self.id_penjualan,
+            'waktu': self.waktu_transaksi.strftime('%d/%m/%Y %H.%M'),
+            'jam': self.waktu_transaksi.strftime('%H.%M'),
+            'tipe': self.tipe_penjualan,
+            'total': self.total_belanja,
+            'jumlah_barang': sum(d.jumlah for d in self.detail),
+            'dibatalkan': self.dibatalkan,
+            'dibatalkan_pada': self.dibatalkan_pada.strftime('%d/%m/%Y %H.%M') if self.dibatalkan else None,
+            'items': [{
+                'nama': d.barang.nama_barang,
+                'jumlah': d.jumlah,
+                'harga_satuan': d.harga_satuan,
+                'subtotal': d.subtotal,
+            } for d in self.detail],
+        }
+
+
+# Kolom yang ditambahkan SETELAH tabelnya pernah dibuat. db.create_all() hanya membuat tabel
+# baru, tidak menambah kolom ke tabel lama, jadi kolom-kolom ini ditambahkan oleh init_db.py.
+# Setiap menambah kolom baru ke tabel lama, catat di sini.
+KOLOM_TAMBAHAN = [
+    ('penjualan', 'dibatalkan_pada', 'TIMESTAMP NULL'),
+]
 
 
 class DetailPenjualan(db.Model):
@@ -127,6 +161,7 @@ class DetailPenjualan(db.Model):
 
 
 class Supplier(db.Model):
+    """Tempat warung membeli barang (toko grosir, sales, pasar)."""
     __tablename__ = 'supplier'
 
     id_supplier = db.Column(db.Integer, primary_key=True)
@@ -135,16 +170,36 @@ class Supplier(db.Model):
 
 
 class Pembelian(db.Model):
-    """Restok gudang."""
+    """Barang masuk (restok): satu kali belanja barang dari supplier."""
     __tablename__ = 'pembelian'
 
     id_pembelian = db.Column(db.Integer, primary_key=True)
-    id_supplier = db.Column(db.Integer, db.ForeignKey('supplier.id_supplier'))
+    id_supplier = db.Column(db.Integer, db.ForeignKey('supplier.id_supplier'))  # boleh kosong
     waktu_pembelian = db.Column(db.DateTime, nullable=False, default=waktu_sekarang)
     total_biaya = db.Column(db.Integer, nullable=False)
 
+    supplier = db.relationship('Supplier')
+    detail = db.relationship('DetailPembelian', backref='pembelian', cascade='all, delete-orphan')
+
+    def ke_dict(self):
+        """Isi catatan barang masuk dalam bentuk yang dipakai halaman Barang Masuk."""
+        return {
+            'id_pembelian': self.id_pembelian,
+            'waktu': self.waktu_pembelian.strftime('%d/%m/%Y %H.%M'),
+            'supplier': self.supplier.nama_supplier if self.supplier else '-',
+            'total': self.total_biaya,
+            'jumlah_barang': sum(d.jumlah_masuk for d in self.detail),
+            'items': [{
+                'nama': d.barang.nama_barang,
+                'jumlah': d.jumlah_masuk,
+                'harga_satuan': d.harga_beli_satuan,
+                'subtotal': d.subtotal,
+            } for d in self.detail],
+        }
+
 
 class DetailPembelian(db.Model):
+    """Isi satu catatan barang masuk: barang apa, berapa banyak, harga modal berapa."""
     __tablename__ = 'detail_pembelian'
 
     id_detail_beli = db.Column(db.Integer, primary_key=True)
@@ -153,3 +208,5 @@ class DetailPembelian(db.Model):
     jumlah_masuk = db.Column(db.Integer, nullable=False)
     harga_beli_satuan = db.Column(db.Integer, nullable=False)
     subtotal = db.Column(db.Integer, nullable=False)
+
+    barang = db.relationship('Barang')

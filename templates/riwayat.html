@@ -1,0 +1,263 @@
+{% extends 'base.html' %}
+{% block judul %}Riwayat Transaksi - Warungku{% endblock %}
+
+{% block isi %}
+<div class="max-w-6xl mx-auto">
+
+    <!-- JUDUL + PENCARIAN NOMOR STRUK -->
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+        <div>
+            <h1 class="text-3xl font-extrabold text-slate-900">Riwayat Transaksi</h1>
+            <p class="text-slate-600 text-xl mt-1">{{ judul_tanggal }}</p>
+        </div>
+
+        <form action="{{ url_for('riwayat.daftar_riwayat') }}" method="GET" class="flex gap-2">
+            <input type="hidden" name="tanggal" value="{{ tanggal.isoformat() }}">
+            <label for="cariNomor" class="sr-only">Nomor struk</label>
+            <input type="text" id="cariNomor" name="no" inputmode="numeric" autocomplete="off" placeholder="No. struk, contoh 452"
+                   class="w-56 p-3 border-2 border-slate-300 rounded-xl text-lg focus:outline-none focus:border-blue-500">
+            <button type="submit" class="px-5 py-3 bg-slate-800 hover:bg-slate-900 text-white text-lg font-bold rounded-xl">Cari</button>
+        </form>
+    </div>
+
+    {% if tidak_ada %}
+    <div role="status" class="p-4 mb-6 rounded-xl font-bold text-lg bg-red-100 text-red-800">
+        Struk nomor {{ tidak_ada }} tidak ditemukan.
+    </div>
+    {% endif %}
+
+    <!-- PILIH TANGGAL -->
+    <div class="flex flex-wrap items-center gap-3 mb-6">
+        <a href="{{ url_for('riwayat.daftar_riwayat', tanggal=kemarin) }}"
+           class="px-5 py-3 bg-white border-2 border-slate-300 hover:border-blue-500 rounded-xl text-lg font-bold text-slate-800">
+            ◀ Hari sebelumnya
+        </a>
+
+        <label for="pilihTanggal" class="sr-only">Pilih tanggal</label>
+        <input type="date" id="pilihTanggal" value="{{ tanggal.isoformat() }}" max="{{ tanggal_maks }}"
+               class="p-3 border-2 border-slate-300 rounded-xl text-lg font-semibold text-slate-900 focus:outline-none focus:border-blue-500">
+
+        {% if hari_ini %}
+            <span class="px-5 py-3 rounded-xl text-lg font-bold text-slate-400 border-2 border-slate-200 cursor-not-allowed" aria-disabled="true">Hari berikutnya ▶</span>
+        {% else %}
+            <a href="{{ url_for('riwayat.daftar_riwayat', tanggal=besok) }}"
+               class="px-5 py-3 bg-white border-2 border-slate-300 hover:border-blue-500 rounded-xl text-lg font-bold text-slate-800">
+                Hari berikutnya ▶
+            </a>
+            <a href="{{ url_for('riwayat.daftar_riwayat') }}" class="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-lg font-bold">Hari ini</a>
+        {% endif %}
+    </div>
+
+    <!-- RINGKASAN TANGGAL INI -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-6">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-200">
+            <p class="text-base font-medium text-gray-600">Pendapatan</p>
+            <p class="text-3xl font-extrabold text-gray-900 mt-1">{{ ringkasan.pendapatan|rupiah }}</p>
+            <p class="text-sm text-gray-600 mt-1">struk yang dibatalkan tidak dihitung</p>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-200">
+            <p class="text-base font-medium text-gray-600">Jumlah struk</p>
+            <p class="text-3xl font-extrabold text-gray-900 mt-1">{{ ringkasan.struk_sah }} struk</p>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-200">
+            <p class="text-base font-medium text-gray-600">Dibatalkan</p>
+            <p class="text-3xl font-extrabold text-gray-900 mt-1">{{ ringkasan.struk_batal }} struk</p>
+        </div>
+    </div>
+
+    <!-- DAFTAR STRUK -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <table class="w-full text-left">
+            <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 text-sm">
+                <tr>
+                    <th class="px-5 py-3 font-semibold">No. struk</th>
+                    <th class="px-5 py-3 font-semibold">Jam</th>
+                    <th class="px-5 py-3 font-semibold">Tipe</th>
+                    <th class="px-5 py-3 font-semibold text-right">Jumlah barang</th>
+                    <th class="px-5 py-3 font-semibold text-right">Total</th>
+                    <th class="px-5 py-3 font-semibold">Status</th>
+                    <th class="px-5 py-3 font-semibold"><span class="sr-only">Lihat</span></th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-lg">
+                {% for p in daftar %}
+                <tr class="{% if p.dibatalkan %}bg-slate-50 text-slate-500{% else %}text-slate-900 hover:bg-slate-50{% endif %}">
+                    <td class="px-5 py-3 font-mono font-bold">#{{ p.id_penjualan }}</td>
+                    <td class="px-5 py-3 tabular-nums">{{ p.jam }}</td>
+                    <td class="px-5 py-3">
+                        <span class="px-3 py-1 rounded-full text-sm font-bold {% if p.tipe == 'Grosir' %}bg-yellow-100 text-yellow-900{% else %}bg-purple-100 text-purple-800{% endif %}">{{ p.tipe }}</span>
+                    </td>
+                    <td class="px-5 py-3 text-right tabular-nums">{{ p.jumlah_barang }}</td>
+                    <td class="px-5 py-3 text-right font-bold tabular-nums {% if p.dibatalkan %}line-through{% endif %}">{{ p.total|rupiah }}</td>
+                    <td class="px-5 py-3">
+                        {% if p.dibatalkan %}
+                            <span class="px-3 py-1 rounded-lg bg-red-100 text-red-800 text-base font-bold whitespace-nowrap">✕ Dibatalkan</span>
+                        {% else %}
+                            <span class="text-green-800 text-base font-bold whitespace-nowrap">✓ Lunas</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-5 py-3 text-right">
+                        <button type="button" data-id="{{ p.id_penjualan }}" class="tombol-lihat px-5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 font-bold">Lihat</button>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="px-5 py-12 text-center text-slate-500 text-xl">Belum ada transaksi pada tanggal ini.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- JENDELA ISI STRUK -->
+<div id="modalStruk" class="fixed inset-0 z-50 hidden items-center justify-center" aria-hidden="true">
+    <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" data-tutup></div>
+
+    <div class="bg-white w-full max-w-lg mx-4 rounded-3xl shadow-2xl relative z-10 overflow-hidden max-h-[95vh] flex flex-col"
+         role="dialog" aria-modal="true" aria-labelledby="judulStruk">
+        <div class="p-5 bg-slate-800 text-white flex justify-between items-center">
+            <h2 id="judulStruk" class="text-2xl font-extrabold"></h2>
+            <button type="button" data-tutup aria-label="Tutup" class="text-white/90 hover:text-white text-4xl leading-none px-2">&times;</button>
+        </div>
+
+        <div class="p-6 overflow-y-auto">
+            <p id="infoStruk" class="text-lg text-slate-600 mb-4"></p>
+            <div id="bannerBatal" hidden class="p-4 mb-4 rounded-xl bg-red-100 text-red-800 text-lg font-bold"></div>
+
+            <ul id="isiStruk" class="divide-y divide-slate-100 mb-4"></ul>
+
+            <div class="flex justify-between items-end border-t-2 border-slate-200 pt-4">
+                <span class="text-xl font-bold text-slate-600">Total</span>
+                <span id="totalStruk" class="text-3xl font-extrabold text-slate-900"></span>
+            </div>
+        </div>
+
+        <!-- Tombol aksi -->
+        <div id="aksiStruk" class="p-5 border-t border-slate-200 grid grid-cols-2 gap-3">
+            <button type="button" id="tombolCetak" class="py-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xl font-extrabold">Cetak Ulang</button>
+            <button type="button" id="tombolBatal" class="py-4 rounded-2xl bg-white border-2 border-red-600 text-red-700 hover:bg-red-50 text-xl font-extrabold">Batalkan Struk</button>
+        </div>
+
+        <!-- Konfirmasi pembatalan (menggantikan tombol aksi) -->
+        <div id="konfirmasiBatal" class="hidden p-5 border-t border-slate-200 bg-red-50">
+            <p id="teksKonfirmasi" class="text-lg text-red-900 font-semibold mb-4"></p>
+            <div class="grid grid-cols-2 gap-3">
+                <button type="button" id="tombolTidak" class="py-4 rounded-2xl bg-white border-2 border-slate-300 text-slate-800 text-xl font-extrabold">Tidak</button>
+                <button type="button" id="tombolYaBatal" class="py-4 rounded-2xl bg-red-700 hover:bg-red-800 text-white text-xl font-extrabold">Ya, batalkan</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script id="dataRiwayat" type="application/json">{{ daftar|tojson }}</script>
+{% endblock %}
+
+{% block skrip %}
+{% include '_struk.html' %}
+
+<script>
+    const el = id => document.getElementById(id);
+    const rupiah = n => 'Rp ' + new Intl.NumberFormat('id-ID').format(n);
+    const aman = teks => String(teks).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    const DAFTAR = JSON.parse(el('dataRiwayat').textContent);
+    const petaStruk = new Map(DAFTAR.map(p => [p.id_penjualan, p]));
+    let strukDibuka = null;
+
+    // --- Pindah tanggal lewat kalender ---
+    el('pilihTanggal').addEventListener('change', event => {
+        if (event.target.value) location.href = '/riwayat?tanggal=' + event.target.value;
+    });
+
+    // true  -> tampilkan tombol Cetak Ulang / Batalkan Struk
+    // false -> tampilkan pertanyaan "Yakin dibatalkan?"
+    // (Pakai kelas 'hidden', bukan atribut hidden, karena kelas 'grid' Tailwind mengalahkan atribut hidden.)
+    function tampilkanAksi(aksi) {
+        el('aksiStruk').classList.toggle('hidden', !aksi);
+        el('konfirmasiBatal').classList.toggle('hidden', aksi);
+    }
+
+    // --- Buka / tutup jendela struk ---
+    function bukaStruk(id) {
+        const p = petaStruk.get(id);
+        if (!p) return;
+        strukDibuka = p;
+
+        el('judulStruk').textContent = `Struk #${p.id_penjualan}`;
+        el('infoStruk').textContent = `${p.waktu} · ${p.tipe} · ${p.jumlah_barang} barang`;
+        el('isiStruk').innerHTML = p.items.map(item => `
+            <li class="flex justify-between gap-4 py-3">
+                <div>
+                    <p class="text-lg font-bold text-slate-900">${aman(item.nama)}</p>
+                    <p class="text-base text-slate-600">${item.jumlah} x ${rupiah(item.harga_satuan)}</p>
+                </div>
+                <p class="text-lg font-bold text-slate-900 whitespace-nowrap">${rupiah(item.subtotal)}</p>
+            </li>`).join('');
+        el('totalStruk').textContent = rupiah(p.total);
+        el('totalStruk').classList.toggle('line-through', p.dibatalkan);
+
+        el('bannerBatal').hidden = !p.dibatalkan;
+        el('bannerBatal').textContent = p.dibatalkan ? `✕ Struk ini sudah dibatalkan pada ${p.dibatalkan_pada}.` : '';
+        el('tombolBatal').classList.toggle('hidden', p.dibatalkan);
+        el('aksiStruk').classList.toggle('grid-cols-2', !p.dibatalkan);
+        tampilkanAksi(true);
+
+        el('modalStruk').classList.replace('hidden', 'flex');
+        el('modalStruk').setAttribute('aria-hidden', 'false');
+        el('tombolCetak').focus();
+    }
+
+    function tutupStruk() {
+        el('modalStruk').classList.replace('flex', 'hidden');
+        el('modalStruk').setAttribute('aria-hidden', 'true');
+        strukDibuka = null;
+    }
+
+    document.querySelectorAll('.tombol-lihat').forEach(tombol => {
+        tombol.addEventListener('click', () => bukaStruk(Number(tombol.dataset.id)));
+    });
+    document.querySelectorAll('[data-tutup]').forEach(t => t.addEventListener('click', tutupStruk));
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') tutupStruk(); });
+
+    // --- Cetak ulang ---
+    el('tombolCetak').addEventListener('click', () => {
+        if (strukDibuka) cetakStruk(strukDibuka, strukDibuka.dibatalkan ? 'DIBATALKAN' : 'CETAK ULANG');
+    });
+
+    // --- Batalkan struk: dua langkah supaya tidak terpencet tanpa sengaja ---
+    el('tombolBatal').addEventListener('click', () => {
+        const p = strukDibuka;
+        el('teksKonfirmasi').textContent =
+            `Batalkan struk #${p.id_penjualan} senilai ${rupiah(p.total)}? ` +
+            `${p.jumlah_barang} barang akan dikembalikan ke stok. Struk yang sudah dibatalkan tidak bisa dipulihkan.`;
+        tampilkanAksi(false);
+        el('tombolTidak').focus();
+    });
+
+    el('tombolTidak').addEventListener('click', () => tampilkanAksi(true));
+
+    el('tombolYaBatal').addEventListener('click', async () => {
+        const tombol = el('tombolYaBatal');
+        tombol.disabled = true;
+        tombol.textContent = 'Membatalkan...';
+        try {
+            const jawaban = await fetch(`/api/penjualan/${strukDibuka.id_penjualan}/batal`, { method: 'POST' });
+            if (jawaban.status === 401) { location.href = '/'; return; }
+            const hasil = await jawaban.json().catch(() => null);
+            if (!jawaban.ok || !hasil || !hasil.ok) throw new Error((hasil && hasil.pesan) || 'Gagal membatalkan struk.');
+            // Muat ulang halaman supaya ringkasan dan daftar ikut diperbarui, lalu buka lagi struknya
+            location.replace(`/riwayat?tanggal=${el('pilihTanggal').value}&buka=${hasil.id_penjualan}`);
+        } catch (galat) {
+            el('teksKonfirmasi').textContent = galat instanceof TypeError
+                ? 'Aplikasi kasir tidak merespons. Struk belum dibatalkan, coba lagi.'
+                : galat.message;
+            tombol.disabled = false;
+            tombol.textContent = 'Ya, batalkan';
+        }
+    });
+
+    // Buka otomatis struk tertentu (setelah dicari atau setelah dibatalkan)
+    {% if buka %}bukaStruk({{ buka }});{% endif %}
+</script>
+{% endblock %}

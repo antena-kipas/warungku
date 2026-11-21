@@ -1,7 +1,8 @@
 """Menyiapkan database: membuat semua tabel dan akun login pertama.
 
 Cara pakai:
-    python init_db.py            -> membuat tabel yang belum ada (aman dijalankan berulang kali)
+    python init_db.py            -> membuat tabel dan kolom yang belum ada (aman dijalankan berulang kali,
+                                    jalankan juga setiap selesai "git pull")
     python init_db.py --reset    -> MENGHAPUS SEMUA DATA lalu membuat tabel dari nol
 
 Username dan password akun pertama WAJIB diisi di file .env:
@@ -12,10 +13,11 @@ Tidak ada nilai bawaan di kode ini, supaya tidak ada password yang ikut tersimpa
 import os
 import sys
 
+from sqlalchemy import text
 from werkzeug.security import generate_password_hash
 
 from app import app
-from database import db, User
+from database import db, User, KOLOM_TAMBAHAN
 
 PANJANG_MINIMAL_PASSWORD = 8
 
@@ -38,7 +40,13 @@ with app.app_context():
     # 1. Buat semua tabel yang didefinisikan di database.py
     db.create_all()
 
-    # 2. Buat akun pertama kalau belum ada
+    # 2. Tambahkan kolom baru ke tabel lama (kalau belum ada).
+    #    Jadi setelah "git pull", cukup jalankan "python init_db.py" lagi; data tidak hilang.
+    for tabel, kolom, tipe in KOLOM_TAMBAHAN:
+        db.session.execute(text(f'ALTER TABLE {tabel} ADD COLUMN IF NOT EXISTS {kolom} {tipe}'))
+    db.session.commit()
+
+    # 3. Buat akun pertama kalau belum ada
     username = ambil_dari_env('ADMIN_USERNAME')
 
     if User.query.filter_by(username=username).first():

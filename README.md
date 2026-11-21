@@ -58,6 +58,8 @@ Buka http://localhost:5000 lalu login dengan `ADMIN_USERNAME` dan `ADMIN_PASSWOR
 
 ## Perintah lain
 
+- **Setiap selesai `git pull`, jalankan `python init_db.py` lagi.** Kalau ada kolom baru di tabel,
+  kolomnya akan ditambahkan tanpa menghapus data.
 - `python init_db.py --reset` menghapus SEMUA data lalu membuat tabel dari nol.
 - `python migrasi_sqlite_ke_postgres.py` hanya untuk yang masih punya data lama di `kasir.db`
   (versi Warungku sebelum memakai PostgreSQL). Isinya disalin ke PostgreSQL, cukup sekali,
@@ -71,5 +73,8 @@ Buka http://localhost:5000 lalu login dengan `ADMIN_USERNAME` dan `ADMIN_PASSWOR
 | `routes/auth.py` | Login dan logout |
 | `routes/kasir.py` | Dashboard, layar kasir, simpan transaksi (`/api/penjualan`, `/api/dashboard`) |
 | `routes/inventori.py` | Data barang dan unggah foto barang |
+| `routes/riwayat.py` | Riwayat transaksi per tanggal, cari nomor struk, batalkan struk (`/api/penjualan/<id>/batal`) |
+| `routes/barang_masuk.py` | Catat barang masuk (restok) dari supplier: stok bertambah, harga modal diperbarui (`/api/pembelian`) |
+| `templates/_struk.html` | Tampilan struk cetak 58 mm, dipakai bersama oleh kasir dan riwayat |
 | `seed_demo.py` | Pengisi data contoh untuk demo |
 | `migrasi_sqlite_ke_postgres.py` | Pemindah data dari SQLite ke PostgreSQL (sekali pakai) |

@@ -31,6 +31,8 @@
         <nav class="flex-1 px-4 py-6 space-y-2">
             {{ menu('/dashboard', 'Dashboard', 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6', request.endpoint == 'kasir.dashboard') }}
             {{ menu('/transaksi', 'Buka Kasir', 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z', false) }}
+            {{ menu('/riwayat', 'Riwayat', 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z', request.endpoint == 'riwayat.daftar_riwayat') }}
+            {{ menu('/barang-masuk', 'Barang Masuk', 'M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4', request.endpoint == 'barang_masuk.halaman_barang_masuk') }}
             {{ menu('/produk', 'Data Barang', 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4', request.endpoint == 'inventori.daftar_produk') }}
         </nav>
 

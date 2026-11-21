@@ -1,0 +1,353 @@
+{% extends 'base.html' %}
+{% block judul %}Barang Masuk - Warungku{% endblock %}
+
+{% block isi %}
+<div class="max-w-7xl mx-auto">
+
+    <div class="mb-6">
+        <h1 class="text-3xl font-extrabold text-slate-900">Barang Masuk</h1>
+        <p class="text-slate-600 text-lg">Catat barang yang baru datang. Stok akan bertambah otomatis.</p>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-5 gap-6 items-start">
+
+        <!-- ================= KIRI: PILIH BARANG ================= -->
+        <section class="xl:col-span-3 bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <label for="kolomCari" class="sr-only">Cari barang</label>
+            <input type="text" id="kolomCari" autocomplete="off" placeholder="Cari nama barang atau scan barcode..."
+                   class="w-full p-4 mb-5 border-2 border-slate-300 rounded-xl text-xl focus:outline-none focus:border-blue-500">
+
+            <div id="gridBarang" class="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-4 gap-4"></div>
+            <p id="tidakKetemu" hidden class="text-center text-xl text-slate-500 font-semibold py-10">Barang tidak ditemukan.</p>
+            <div id="belumAdaBarang" hidden class="text-center py-10">
+                <p class="text-xl text-slate-600 font-bold mb-4">Belum ada barang yang didaftarkan.</p>
+                <a href="/produk" class="inline-block bg-blue-600 hover:bg-blue-700 text-white text-lg font-bold px-6 py-3 rounded-xl">Tambah barang dulu</a>
+            </div>
+        </section>
+
+        <!-- ================= KANAN: DAFTAR BARANG MASUK ================= -->
+        <!-- Di layar lebar panel ini menempel dan tingginya dibatasi setinggi layar:
+             daftarnya bisa digulir sendiri, tombol SIMPAN selalu terlihat di bawah. -->
+        <section class="xl:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col
+                        xl:sticky xl:top-0 xl:max-h-[calc(100vh-9rem)]">
+            <div class="p-4 bg-emerald-700 text-white flex justify-between items-center shrink-0">
+                <h2 class="text-2xl font-bold">Daftar Barang Masuk</h2>
+                <button type="button" id="tombolKosongkan" class="text-base font-bold bg-emerald-900/50 hover:bg-red-600 px-4 py-2 rounded-lg">Kosongkan</button>
+            </div>
+
+            <div id="wadahDaftar" class="p-4 flex-1 min-h-0 overflow-y-auto">
+                <p id="daftarKosong" class="text-center text-lg text-slate-500 py-8">
+                    Klik gambar barang di sebelah kiri,<br>atau scan barcodenya.
+                </p>
+                <ul id="daftarMasuk" class="space-y-3"></ul>
+            </div>
+
+            <div class="p-4 border-t border-slate-200 space-y-4 shrink-0">
+                <div>
+                    <label for="inputSupplier" class="block text-slate-600 text-sm font-bold mb-2">BELI DARI <span class="font-normal">(boleh dikosongkan)</span></label>
+                    <input type="text" id="inputSupplier" list="pilihanSupplier" autocomplete="off" maxlength="150" placeholder="Contoh: Toko Grosir Makmur"
+                           class="w-full p-3 border-2 border-slate-300 rounded-xl text-lg focus:outline-none focus:border-emerald-600">
+                    <datalist id="pilihanSupplier">
+                        {% for nama in daftar_supplier %}<option value="{{ nama }}">{% endfor %}
+                    </datalist>
+                </div>
+
+                <div class="flex justify-between items-end gap-3">
+                    <span class="text-lg font-bold text-slate-600" id="teksJumlah">Total belanja</span>
+                    <span class="text-3xl font-extrabold text-slate-900 whitespace-nowrap" id="teksTotal">Rp 0</span>
+                </div>
+
+                <button type="button" id="tombolSimpan" disabled
+                        class="w-full py-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 disabled:text-slate-500 text-white text-2xl font-extrabold shadow-lg">
+                    SIMPAN BARANG MASUK
+                </button>
+            </div>
+        </section>
+    </div>
+
+    <!-- ================= RIWAYAT BARANG MASUK ================= -->
+    <section class="mt-8 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-6 py-5 border-b border-slate-200">
+            <h2 class="text-xl font-bold text-slate-900">Barang masuk terakhir</h2>
+        </div>
+        <ul id="daftarRiwayat" class="divide-y divide-slate-100"></ul>
+    </section>
+</div>
+
+<!-- Pesan singkat di atas layar (berhasil / gagal) -->
+<div id="pesan" role="status" aria-live="polite" hidden
+     class="fixed top-5 left-1/2 -translate-x-1/2 z-[70] max-w-2xl px-7 py-4 rounded-2xl text-2xl font-bold shadow-2xl text-white text-center pointer-events-none"></div>
+
+<script id="dataBarang" type="application/json">{{ barang|tojson }}</script>
+<script id="dataRiwayat" type="application/json">{{ riwayat|tojson }}</script>
+{% endblock %}
+
+{% block skrip %}
+<script>
+    const el = id => document.getElementById(id);
+    const angka = n => new Intl.NumberFormat('id-ID').format(n);
+    const rupiah = n => 'Rp ' + angka(n);
+    const aman = teks => String(teks).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    const BARANG = JSON.parse(el('dataBarang').textContent);
+    const petaBarang = new Map(BARANG.map(b => [b.id, b]));
+    let riwayat = JSON.parse(el('dataRiwayat').textContent);
+    let daftar = [];          // isi: { id, jumlah, harga }
+    let sedangSimpan = false;
+
+    function gambarBarang(b) {
+        if (b.gambar) return `<img src="${aman(b.gambar)}" alt="" draggable="false" class="w-full h-full object-cover">`;
+        const huruf = b.nama.trim().split(/\s+/).slice(0, 2).map(k => k[0].toUpperCase()).join('');
+        return `<div class="w-full h-full flex items-center justify-center font-extrabold text-3xl bg-slate-100 text-slate-500">${aman(huruf)}</div>`;
+    }
+
+    let timerPesan;
+    function tampilkanPesan(teks, berhasil = true) {
+        const kotak = el('pesan');
+        kotak.textContent = teks;
+        kotak.classList.toggle('bg-green-700', berhasil);
+        kotak.classList.toggle('bg-red-700', !berhasil);
+        kotak.hidden = false;
+        clearTimeout(timerPesan);
+        timerPesan = setTimeout(() => { kotak.hidden = true; }, berhasil ? 3000 : 6000);
+    }
+
+    // =====================================================================
+    // KIRI: daftar barang yang bisa dipilih
+    // =====================================================================
+    function tampilkanBarang() {
+        const kata = el('kolomCari').value.trim().toLowerCase();
+        const cocok = BARANG.filter(b => !kata || b.nama.toLowerCase().includes(kata) || b.barcode.includes(kata));
+        el('gridBarang').innerHTML = cocok.map(b => `
+            <button type="button" data-id="${b.id}"
+                    class="kartu text-left bg-white rounded-2xl border-2 border-slate-200 hover:border-emerald-600 hover:shadow-lg p-3 flex flex-col transition">
+                <div class="aspect-square w-full rounded-xl overflow-hidden bg-slate-100 mb-2 pointer-events-none">${gambarBarang(b)}</div>
+                <span class="font-bold text-slate-900 text-lg leading-tight">${aman(b.nama)}</span>
+                <span class="text-base mt-1 ${b.stok <= 5 ? 'text-red-700 font-bold' : 'text-slate-600'}">Stok: ${angka(b.stok)}</span>
+            </button>`).join('');
+        el('belumAdaBarang').hidden = BARANG.length > 0;
+        el('tidakKetemu').hidden = cocok.length > 0 || BARANG.length === 0;
+        return cocok;
+    }
+
+    el('gridBarang').addEventListener('click', event => {
+        const kartu = event.target.closest('.kartu');
+        if (kartu) { tambahBarang(Number(kartu.dataset.id)); kartu.blur(); }
+    });
+    el('kolomCari').addEventListener('input', tampilkanBarang);
+    el('kolomCari').addEventListener('keydown', event => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        const kata = el('kolomCari').value.trim();
+        if (!kata) return;
+        const barang = BARANG.find(b => b.barcode && b.barcode === kata) || tampilkanBarang()[0];
+        if (!barang) { tampilkanPesan(`"${kata}" tidak ditemukan.`, false); return; }
+        tambahBarang(barang.id);
+        el('kolomCari').value = '';
+        tampilkanBarang();
+    });
+
+    // =====================================================================
+    // KANAN: daftar barang masuk
+    // =====================================================================
+    function tambahBarang(id) {
+        const b = petaBarang.get(id);
+        if (!b) return;
+        const sama = daftar.find(item => item.id === id);
+        if (sama) { sama.jumlah += 1; } else { daftar.push({ id: id, jumlah: 1, harga: b.harga_beli }); }
+        tampilkanDaftar(id);
+    }
+
+    function tampilkanDaftar(idBaru = null) {
+        el('daftarMasuk').innerHTML = daftar.map(item => {
+            const b = petaBarang.get(item.id);
+            const hargaBerubah = item.harga !== b.harga_beli;
+            return `
+            <li data-id="${b.id}" class="p-3 rounded-xl border border-slate-200 bg-slate-50">
+                <div class="flex items-center gap-3 mb-3">
+                    <div class="w-14 h-14 rounded-lg overflow-hidden shrink-0">${gambarBarang(b)}</div>
+                    <div class="flex-1 min-w-0">
+                        <p class="font-bold text-slate-900 text-lg leading-tight">${aman(b.nama)}</p>
+                        <p class="text-base text-slate-600">Stok ${angka(b.stok)} → <b class="text-slate-900">${angka(b.stok + item.jumlah)}</b></p>
+                    </div>
+                    <button type="button" data-aksi="hapus" class="h-11 px-3 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold">Hapus</button>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <span class="block text-sm font-bold text-slate-600 mb-1">JUMLAH DATANG</span>
+                        <div class="flex items-center gap-1">
+                            <button type="button" data-aksi="kurang" aria-label="Kurangi" class="w-11 h-12 rounded-xl bg-slate-200 hover:bg-slate-300 text-2xl font-bold">−</button>
+                            <input type="number" data-isian="jumlah" min="1" value="${item.jumlah}" aria-label="Jumlah ${aman(b.nama)}"
+                                   class="w-full min-w-0 h-12 text-center text-xl font-bold border-2 border-slate-300 rounded-xl">
+                            <button type="button" data-aksi="tambah" aria-label="Tambah" class="w-11 h-12 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-2xl font-bold">+</button>
+                        </div>
+                    </div>
+                    <div>
+                        <span class="block text-sm font-bold text-slate-600 mb-1">HARGA MODAL / BIJI</span>
+                        <input type="number" data-isian="harga" min="0" value="${item.harga}" aria-label="Harga modal ${aman(b.nama)}"
+                               class="w-full h-12 px-3 text-xl font-bold border-2 border-slate-300 rounded-xl">
+                    </div>
+                </div>
+                <div class="flex justify-between items-center gap-3 mt-2">
+                    <span class="text-sm ${hargaBerubah ? 'text-amber-900 font-bold' : 'text-slate-500'}">
+                        ${hargaBerubah ? `! Harga modal lama ${rupiah(b.harga_beli)}` : 'Harga modal tetap'}
+                    </span>
+                    <span class="text-lg font-extrabold text-slate-900 whitespace-nowrap" data-subtotal>${rupiah(item.jumlah * item.harga)}</span>
+                </div>
+            </li>`;
+        }).join('');
+
+        el('daftarKosong').hidden = daftar.length > 0;
+        perbaruiTotal();
+
+        if (idBaru !== null) {
+            const baris = el('daftarMasuk').querySelector(`li[data-id="${idBaru}"]`);
+            if (baris) baris.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
+    function perbaruiTotal() {
+        const total = daftar.reduce((jumlah, item) => jumlah + item.jumlah * item.harga, 0);
+        const banyak = daftar.reduce((jumlah, item) => jumlah + item.jumlah, 0);
+        el('teksTotal').textContent = rupiah(total);
+        el('teksJumlah').textContent = banyak ? `Total belanja (${angka(banyak)} barang)` : 'Total belanja';
+        el('tombolSimpan').disabled = daftar.length === 0 || sedangSimpan;
+    }
+
+    el('daftarMasuk').addEventListener('click', event => {
+        const tombol = event.target.closest('button[data-aksi]');
+        if (!tombol) return;
+        const id = Number(tombol.closest('li').dataset.id);
+        const item = daftar.find(i => i.id === id);
+        if (tombol.dataset.aksi === 'tambah') item.jumlah += 1;
+        if (tombol.dataset.aksi === 'kurang') item.jumlah = Math.max(1, item.jumlah - 1);
+        if (tombol.dataset.aksi === 'hapus') daftar = daftar.filter(i => i.id !== id);
+        tampilkanDaftar();
+    });
+
+    // Mengetik jumlah / harga langsung: hitung ulang tanpa menggambar ulang daftar (supaya kursor tidak hilang)
+    el('daftarMasuk').addEventListener('input', event => {
+        const kolom = event.target.closest('input[data-isian]');
+        if (!kolom) return;
+        const baris = kolom.closest('li');
+        const item = daftar.find(i => i.id === Number(baris.dataset.id));
+        const nilai = Math.max(0, Math.floor(Number(kolom.value) || 0));
+        item[kolom.dataset.isian] = nilai;
+        baris.querySelector('[data-subtotal]').textContent = rupiah(item.jumlah * item.harga);
+        perbaruiTotal();
+    });
+    // Setelah selesai mengetik, gambar ulang supaya "stok → jadi" dan catatan harga ikut diperbarui
+    el('daftarMasuk').addEventListener('change', event => {
+        if (event.target.closest('input[data-isian]')) tampilkanDaftar();
+    });
+
+    el('tombolKosongkan').addEventListener('click', () => { daftar = []; tampilkanDaftar(); });
+
+    // =====================================================================
+    // SIMPAN
+    // =====================================================================
+    async function simpan() {
+        if (daftar.length === 0 || sedangSimpan) return;
+        const nolBiji = daftar.find(item => item.jumlah < 1);
+        if (nolBiji) { tampilkanPesan(`Jumlah ${petaBarang.get(nolBiji.id).nama} masih 0.`, false); return; }
+
+        sedangSimpan = true;
+        el('tombolSimpan').disabled = true;
+        el('tombolSimpan').textContent = 'Menyimpan...';
+        try {
+            const jawaban = await fetch('/api/pembelian', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    supplier: el('inputSupplier').value,
+                    items: daftar.map(item => ({ id_barang: item.id, jumlah: item.jumlah, harga_beli: item.harga })),
+                }),
+            });
+            if (jawaban.status === 401) { location.href = '/'; return; }
+            const hasil = await jawaban.json().catch(() => null);
+            if (!jawaban.ok || !hasil || !hasil.ok) throw new Error((hasil && hasil.pesan) || 'Barang masuk gagal disimpan.');
+
+            // Perbarui stok dan harga modal di layar
+            Object.entries(hasil.stok).forEach(([id, stok]) => { petaBarang.get(Number(id)).stok = stok; });
+            daftar.forEach(item => { petaBarang.get(item.id).harga_beli = item.harga; });
+
+            // Tambah supplier baru ke pilihan
+            if (hasil.supplier !== '-' && ![...el('pilihanSupplier').options].some(o => o.value.toLowerCase() === hasil.supplier.toLowerCase())) {
+                el('pilihanSupplier').insertAdjacentHTML('beforeend', `<option value="${aman(hasil.supplier)}">`);
+            }
+
+            riwayat = [hasil, ...riwayat].slice(0, {{ jumlah_riwayat }});
+            daftar = [];
+            el('inputSupplier').value = '';
+            tampilkanBarang();
+            tampilkanRiwayat(hasil.id_pembelian);
+            tampilkanPesan(`Tersimpan. ${angka(hasil.jumlah_barang)} barang masuk ke stok.`);
+        } catch (galat) {
+            // Daftar sengaja TIDAK dikosongkan supaya bisa dicoba lagi
+            tampilkanPesan(galat instanceof TypeError ? 'Aplikasi kasir tidak merespons. Belum tersimpan, coba lagi.' : galat.message, false);
+        } finally {
+            sedangSimpan = false;
+            el('tombolSimpan').textContent = 'SIMPAN BARANG MASUK';
+            tampilkanDaftar();
+        }
+    }
+    el('tombolSimpan').addEventListener('click', simpan);
+
+    // =====================================================================
+    // RIWAYAT BARANG MASUK
+    // =====================================================================
+    function tampilkanRiwayat(idBaru = null) {
+        if (riwayat.length === 0) {
+            el('daftarRiwayat').innerHTML = '<li class="px-6 py-10 text-center text-lg text-slate-500">Belum ada catatan barang masuk.</li>';
+            return;
+        }
+        el('daftarRiwayat').innerHTML = riwayat.map(p => `
+            <li class="${p.id_pembelian === idBaru ? 'bg-green-50' : ''}">
+                <details>
+                    <summary class="px-6 py-4 cursor-pointer flex flex-wrap items-center gap-x-6 gap-y-1 hover:bg-slate-50">
+                        <span class="font-mono font-bold text-slate-900">#${p.id_pembelian}</span>
+                        <span class="text-slate-700">${aman(p.waktu)}</span>
+                        <span class="text-slate-700 flex-1">${aman(p.supplier)}</span>
+                        <span class="text-slate-700">${angka(p.jumlah_barang)} barang</span>
+                        <span class="font-bold text-slate-900">${rupiah(p.total)}</span>
+                    </summary>
+                    <ul class="px-6 pb-4 text-base">
+                        ${p.items.map(i => `
+                            <li class="flex justify-between py-1 border-b border-slate-100 last:border-0">
+                                <span>${aman(i.nama)} <span class="text-slate-500">(${angka(i.jumlah)} x ${rupiah(i.harga_satuan)})</span></span>
+                                <span class="font-semibold">${rupiah(i.subtotal)}</span>
+                            </li>`).join('')}
+                    </ul>
+                </details>
+            </li>`).join('');
+    }
+
+    // =====================================================================
+    // SCANNER BARCODE (saat tidak sedang mengetik di kolom isian)
+    // =====================================================================
+    let rekamanBarcode = '';
+    let timerJeda;
+    document.addEventListener('keydown', event => {
+        const sedangMengetik = ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName);
+        if (sedangMengetik) return;
+        if (event.key === 'Enter') {
+            if (rekamanBarcode.length > 4) {
+                event.preventDefault();
+                const barang = BARANG.find(b => b.barcode === rekamanBarcode);
+                if (barang) tambahBarang(barang.id); else tampilkanPesan(`Barcode ${rekamanBarcode} belum terdaftar.`, false);
+            }
+            rekamanBarcode = '';
+            return;
+        }
+        if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+            rekamanBarcode += event.key;
+            clearTimeout(timerJeda);
+            timerJeda = setTimeout(() => { rekamanBarcode = ''; }, 80);
+        }
+    });
+
+    tampilkanBarang();
+    tampilkanDaftar();
+    tampilkanRiwayat();
+</script>
+{% endblock %}

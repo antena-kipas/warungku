@@ -12,6 +12,8 @@ from helpers import format_rupiah, url_gambar
 from routes.auth import auth_bp
 from routes.kasir import kasir_bp
 from routes.inventori import inventori_bp
+from routes.riwayat import riwayat_bp
+from routes.barang_masuk import barang_masuk_bp
 
 app = Flask(__name__)
 
@@ -37,6 +39,8 @@ app.jinja_env.globals['url_gambar'] = url_gambar
 app.register_blueprint(auth_bp)
 app.register_blueprint(kasir_bp)
 app.register_blueprint(inventori_bp)
+app.register_blueprint(riwayat_bp)
+app.register_blueprint(barang_masuk_bp)
 
 
 @app.errorhandler(413)

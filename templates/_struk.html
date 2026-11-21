@@ -1,0 +1,52 @@
+{#
+    Struk untuk printer thermal 58 mm. Dipakai bersama oleh layar kasir dan halaman riwayat.
+    Cara pakai di template lain (letakkan langsung di dalam <body>, bukan di dalam elemen lain):
+        {% include '_struk.html' %}
+    Lalu di JavaScript:
+        cetakStruk(dataStruk)                    -> struk biasa
+        cetakStruk(dataStruk, 'CETAK ULANG')     -> dengan tulisan tambahan di bagian atas
+    dataStruk berbentuk hasil Penjualan.ke_dict() di database.py.
+#}
+<style>
+    #strukCetak { display: none; }
+    @media print {
+        @page { margin: 3mm; }
+        body { display: block !important; height: auto !important; overflow: visible !important; background: #fff !important; }
+        body > *:not(#strukCetak) { display: none !important; }
+        #strukCetak { display: block; width: 58mm; font-family: monospace; font-size: 11px; line-height: 1.35; color: #000; }
+    }
+</style>
+
+<div id="strukCetak">
+    <div style="text-align:center; font-weight:bold; font-size:15px;">WARUNGKU</div>
+    <div id="strukKeterangan" style="text-align:center; font-weight:bold;"></div>
+    <div id="strukInfo" style="text-align:center;"></div>
+    <div style="border-top:1px dashed #000; margin:4px 0;"></div>
+    <div id="strukIsi"></div>
+    <div style="border-top:1px dashed #000; margin:4px 0;"></div>
+    <div style="display:flex; justify-content:space-between; font-weight:bold; font-size:13px;">
+        <span>TOTAL</span><span id="strukTotal"></span>
+    </div>
+    <div style="text-align:center; margin-top:8px;">Terima kasih</div>
+</div>
+
+<script>
+    function cetakStruk(data, keterangan = '') {
+        const angka = n => new Intl.NumberFormat('id-ID').format(n);
+        // Nama barang ditulis pengguna, jadi diamankan sebelum ditempel ke halaman
+        const aman = teks => String(teks).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+        document.getElementById('strukKeterangan').textContent = keterangan ? `*** ${keterangan} ***` : '';
+        document.getElementById('strukInfo').textContent = `No. ${data.id_penjualan} | ${data.waktu} | ${data.tipe}`;
+        document.getElementById('strukIsi').innerHTML = data.items.map(item => `
+            <div>${aman(item.nama)}</div>
+            <div style="display:flex; justify-content:space-between;">
+                <span>&nbsp;&nbsp;${item.jumlah} x ${angka(item.harga_satuan)}</span><span>${angka(item.subtotal)}</span>
+            </div>
+        `).join('');
+        document.getElementById('strukTotal').textContent = 'Rp ' + angka(data.total);
+
+        // Beri jeda sebentar supaya isi struk sudah tergambar sebelum jendela cetak muncul
+        setTimeout(() => window.print(), 100);
+    }
+</script>

@@ -44,6 +44,7 @@ def ringkasan_dashboard():
         Penjualan.query
         .options(selectinload(Penjualan.detail).joinedload(DetailPenjualan.barang))
         .filter(Penjualan.waktu_transaksi >= awal_7_hari)
+        .filter(Penjualan.dibatalkan_pada.is_(None))  # struk yang dibatalkan tidak dihitung
         .order_by(Penjualan.waktu_transaksi.desc(), Penjualan.id_penjualan.desc())
         .all()
     )
@@ -199,17 +200,8 @@ def simpan_penjualan():
         # Stok dikurangi tapi penjualan tidak ditolak walau catatan stoknya kurang:
         # barangnya nyata ada di tangan pembeli, berarti catatan stoknya yang perlu dibetulkan.
         barang.stok = max(barang.stok - jumlah, 0)
-        rincian.append({'nama': barang.nama_barang, 'jumlah': jumlah, 'harga_satuan': harga, 'subtotal': subtotal})
 
     db.session.add(penjualan)
     db.session.commit()
 
-    return jsonify(
-        ok=True,
-        id_penjualan=penjualan.id_penjualan,
-        waktu=penjualan.waktu_transaksi.strftime('%d/%m/%Y %H.%M'),
-        tipe=tipe,
-        total=penjualan.total_belanja,
-        items=rincian,
-        stok={str(b.id_barang): b.stok for b in barang_list},
-    )
+    return jsonify(ok=True, **penjualan.ke_dict(), stok={str(b.id_barang): b.stok for b in barang_list})

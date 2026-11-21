@@ -31,15 +31,6 @@
         /* Barang yang baru masuk keranjang berkedip sebentar supaya kelihatan */
         @keyframes barangMasuk { from { background: #bbf7d0; } to { background: #fff; } }
         .baru-masuk { animation: barangMasuk 1s ease-out; }
-
-        /* --- Struk: hanya muncul saat dicetak --- */
-        #strukCetak { display: none; }
-        @media print {
-            @page { margin: 3mm; }
-            body { display: block !important; height: auto !important; overflow: visible !important; background: #fff !important; }
-            body > *:not(#strukCetak) { display: none !important; }
-            #strukCetak { display: block; width: 58mm; font-family: monospace; font-size: 11px; line-height: 1.35; color: #000; }
-        }
     </style>
 </head>
 <body class="bg-gray-100 h-screen overflow-hidden flex">
@@ -117,18 +108,8 @@
     <div id="pesan" role="status" aria-live="polite" hidden
          class="fixed top-5 left-1/2 -translate-x-1/2 z-[70] max-w-2xl px-7 py-4 rounded-2xl text-2xl font-bold shadow-2xl text-white text-center pointer-events-none"></div>
 
-    <!-- Struk untuk printer thermal 58 mm -->
-    <div id="strukCetak">
-        <div style="text-align:center; font-weight:bold; font-size:15px;">WARUNGKU</div>
-        <div id="strukInfo" style="text-align:center;"></div>
-        <div style="border-top:1px dashed #000; margin:4px 0;"></div>
-        <div id="strukIsi"></div>
-        <div style="border-top:1px dashed #000; margin:4px 0;"></div>
-        <div style="display:flex; justify-content:space-between; font-weight:bold; font-size:13px;">
-            <span>TOTAL</span><span id="strukTotal"></span>
-        </div>
-        <div style="text-align:center; margin-top:8px;">Terima kasih</div>
-    </div>
+    <!-- Struk untuk printer thermal 58 mm (dipakai bersama dengan halaman riwayat) -->
+    {% include '_struk.html' %}
 
     <!-- Data barang dari database -->
     <script id="dataBarang" type="application/json">{{ barang|tojson }}</script>
@@ -394,20 +375,8 @@
         document.querySelectorAll('.tombol-mode').forEach(tombol => tombol.addEventListener('click', () => aturMode(tombol.dataset.mode)));
 
         // =====================================================================
-        // BAYAR: simpan ke database, lalu cetak struk
+        // BAYAR: simpan ke database, lalu cetak struk (cetakStruk ada di _struk.html)
         // =====================================================================
-        function isiStruk(hasil) {
-            const angka = n => new Intl.NumberFormat('id-ID').format(n);
-            el('strukInfo').textContent = `No. ${hasil.id_penjualan} | ${hasil.waktu} | ${hasil.tipe}`;
-            el('strukIsi').innerHTML = hasil.items.map(item => `
-                <div>${aman(item.nama)}</div>
-                <div style="display:flex; justify-content:space-between;">
-                    <span>&nbsp;&nbsp;${item.jumlah} x ${angka(item.harga_satuan)}</span><span>${angka(item.subtotal)}</span>
-                </div>
-            `).join('');
-            el('strukTotal').textContent = formatRupiah(hasil.total);
-        }
-
         async function bayarDanPrint() {
             if (keranjang.length === 0 || sedangBayar) return;
             sedangBayar = true;
@@ -426,11 +395,10 @@
 
                 // Berhasil: perbarui stok di layar, kosongkan keranjang, cetak struk
                 Object.entries(hasil.stok).forEach(([id, stok]) => { petaBarang.get(Number(id)).stok = stok; });
-                isiStruk(hasil);
                 keranjang = [];
                 tampilkanBarang();
                 tampilkanPesan(`Tersimpan. Total ${formatRupiah(hasil.total)}`);
-                setTimeout(() => window.print(), 100);
+                cetakStruk(hasil);
             } catch (galat) {
                 // Keranjang sengaja TIDAK dikosongkan supaya bisa dicoba lagi
                 // TypeError = halaman tidak bisa menghubungi aplikasi kasir (misalnya aplikasinya sedang mati)
