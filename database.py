@@ -160,6 +160,25 @@ class DetailPenjualan(db.Model):
     barang = db.relationship('Barang')
 
 
+class FotoLatih(db.Model):
+    """Foto untuk melatih AI Visikom.
+
+    jenis 'satuan'   : foto SATU barang (id_barang terisi). Dipakai sebagai contoh untuk pengenalan barang.
+    jenis 'campuran' : foto BANYAK barang sekaligus seperti belanjaan sungguhan (id_barang kosong).
+                       Dipakai melatih YOLO; kotak tiap barang diberi di Roboflow / Label Studio.
+    File fotonya disimpan di folder data_ai/foto, bukan di database.
+    """
+    __tablename__ = 'foto_latih'
+
+    id_foto = db.Column(db.Integer, primary_key=True)
+    jenis = db.Column(db.String(10), nullable=False)
+    id_barang = db.Column(db.Integer, db.ForeignKey('barang.id_barang'), nullable=True, index=True)
+    nama_file = db.Column(db.String(100), nullable=False, unique=True)
+    waktu_unggah = db.Column(db.DateTime, nullable=False, default=waktu_sekarang)
+
+    barang = db.relationship('Barang')
+
+
 class Supplier(db.Model):
     """Tempat warung membeli barang (toko grosir, sales, pasar)."""
     __tablename__ = 'supplier'

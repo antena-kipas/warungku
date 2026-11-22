@@ -21,6 +21,8 @@ kasir.db
 
 # Foto barang yang diunggah pengguna (data, bukan kode)
 static/uploads/
+# Foto latih AI (dataset Visikom). Bagikan lewat tombol "Unduh dataset" di halaman Foto Latih AI.
+data_ai/
 
 # Node modules
 node_modules/

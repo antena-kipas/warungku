@@ -1,0 +1,154 @@
+{% extends 'base.html' %}
+{% block judul %}Saran Bundling - Warungku{% endblock %}
+
+{# Angka desimal gaya Indonesia: 3.86 -> "3,86" #}
+{% macro desimal(nilai, digit=1) %}{{ ('%.' ~ digit ~ 'f') | format(nilai) | replace('.', ',') }}{% endmacro %}
+
+{% macro nama_barang(daftar) %}{% for b in daftar %}{{ b.nama }}{% if not loop.last %} + {% endif %}{% endfor %}{% endmacro %}
+
+{% macro foto(b, ukuran='w-20 h-20') %}
+<div class="{{ ukuran }} rounded-xl overflow-hidden bg-slate-100 shrink-0 flex items-center justify-center text-slate-500 font-bold">
+    {% if b.gambar %}<img src="{{ b.gambar }}" alt="" class="w-full h-full object-cover">{% else %}{{ b.nama[:2]|upper }}{% endif %}
+</div>
+{% endmacro %}
+
+{% block isi %}
+<div class="max-w-6xl mx-auto">
+
+    <div class="mb-6">
+        <h1 class="text-3xl font-extrabold text-slate-900">Saran Bundling</h1>
+        <p class="text-slate-600 text-lg">Barang yang sering dibeli bersamaan, dihitung dari riwayat transaksi dengan algoritma Apriori.</p>
+    </div>
+
+    <!-- PENGATURAN -->
+    <form method="GET" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mb-6 flex flex-wrap items-end gap-4">
+        <div>
+            <label for="rentang" class="block text-sm font-bold text-slate-600 mb-1">DATA TRANSAKSI</label>
+            <select id="rentang" name="rentang" class="p-3 border-2 border-slate-300 rounded-xl text-lg bg-white">
+                {% for nilai, label in [('7', '7 hari terakhir'), ('30', '30 hari terakhir'), ('90', '90 hari terakhir'), ('semua', 'Semua transaksi')] %}
+                <option value="{{ nilai }}" {% if rentang == nilai %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="support" class="block text-sm font-bold text-slate-600 mb-1">SUPPORT MINIMAL (%)</label>
+            <input type="number" id="support" name="support" step="0.5" min="0.5" max="50" value="{{ '%g' % min_support }}"
+                   class="w-36 p-3 border-2 border-slate-300 rounded-xl text-lg">
+        </div>
+        <div>
+            <label for="confidence" class="block text-sm font-bold text-slate-600 mb-1">CONFIDENCE MINIMAL (%)</label>
+            <input type="number" id="confidence" name="confidence" step="5" min="5" max="100" value="{{ '%g' % min_confidence }}"
+                   class="w-36 p-3 border-2 border-slate-300 rounded-xl text-lg">
+        </div>
+        <button type="submit" class="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white text-lg font-bold rounded-xl">Hitung ulang</button>
+        <a href="{{ url_for('bundling.saran_bundling') }}" class="px-4 py-3 text-blue-700 font-semibold hover:underline">Kembalikan ke awal</a>
+    </form>
+
+    <!-- RINGKASAN -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-6">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-200">
+            <p class="text-base font-medium text-gray-600">Transaksi dianalisis</p>
+            <p class="text-3xl font-extrabold text-gray-900 mt-1">{{ jumlah_transaksi }} struk</p>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-200">
+            <p class="text-base font-medium text-gray-600">Struk berisi 2 barang atau lebih</p>
+            <p class="text-3xl font-extrabold text-gray-900 mt-1">{{ jumlah_transaksi_banyak }} struk</p>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-200">
+            <p class="text-base font-medium text-gray-600">Aturan ditemukan</p>
+            <p class="text-3xl font-extrabold text-gray-900 mt-1">{{ aturan|length }} aturan</p>
+        </div>
+    </div>
+
+    <!-- SARAN PAKET -->
+    <h2 class="text-2xl font-bold text-slate-900 mb-3">Saran paket</h2>
+    {% if saran %}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-8">
+        {% for s in saran %}
+        <article class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <div class="flex items-center gap-3 mb-4 flex-wrap">
+                {% for b in s.barang %}
+                    {{ foto(b) }}
+                    {% if not loop.last %}<span class="text-3xl font-bold text-slate-400">+</span>{% endif %}
+                {% endfor %}
+            </div>
+            <h3 class="text-xl font-extrabold text-slate-900 mb-1">{{ nama_barang(s.barang) }}</h3>
+            <p class="text-lg text-slate-700 mb-3">
+                <b>{{ '%.0f' % s.confidence }}%</b> pembeli {{ nama_barang(s.jika) }} juga membeli {{ nama_barang(s.maka) }}.
+            </p>
+            <div class="flex flex-wrap items-center gap-3 text-base">
+                <span class="px-3 py-1 rounded-lg bg-blue-50 text-blue-800 font-bold">{{ desimal(s.lift) }}× lebih sering dari kebetulan</span>
+                <span class="text-slate-600">Harga normal semua: <b class="text-slate-900">{{ s.total_harga|rupiah }}</b></span>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="bg-white rounded-2xl border border-slate-200 p-8 mb-8 text-center">
+        <p class="text-xl font-bold text-slate-700 mb-2">Belum ada barang yang cukup sering dibeli bersamaan.</p>
+        <p class="text-lg text-slate-600">Coba pilih rentang data yang lebih panjang atau turunkan support minimal.</p>
+    </div>
+    {% endif %}
+
+    <!-- SEMUA ATURAN -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-6">
+        <div class="px-6 py-4 border-b border-slate-200">
+            <h2 class="text-xl font-bold text-slate-900">Semua aturan asosiasi</h2>
+            <p class="text-sm text-slate-600">Urut dari lift terbesar. Support dan confidence dalam persen.</p>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left">
+                <thead class="bg-slate-50 text-slate-600 text-sm border-b border-slate-200">
+                    <tr>
+                        <th class="px-5 py-3 font-semibold">Jika membeli</th>
+                        <th class="px-5 py-3 font-semibold">Maka juga membeli</th>
+                        <th class="px-5 py-3 font-semibold text-right">Support</th>
+                        <th class="px-5 py-3 font-semibold text-right">Confidence</th>
+                        <th class="px-5 py-3 font-semibold text-right">Lift</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-base">
+                    {% for a in aturan %}
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-5 py-3 text-slate-900">{{ nama_barang(a.jika) }}</td>
+                        <td class="px-5 py-3 text-slate-900 font-semibold">{{ nama_barang(a.maka) }}</td>
+                        <td class="px-5 py-3 text-right tabular-nums">{{ desimal(a.support) }}%</td>
+                        <td class="px-5 py-3 text-right tabular-nums">{{ '%.0f' % a.confidence }}%</td>
+                        <td class="px-5 py-3 text-right tabular-nums font-bold">{{ desimal(a.lift, 2) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">Tidak ada aturan dengan pengaturan ini.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- DETAIL UNTUK LAPORAN -->
+    <details class="bg-white rounded-2xl shadow-sm border border-slate-200 mb-4">
+        <summary class="px-6 py-4 cursor-pointer text-lg font-bold text-slate-900">Itemset sering (2 barang atau lebih)</summary>
+        <table class="w-full text-left border-t border-slate-200">
+            <thead class="bg-slate-50 text-slate-600 text-sm">
+                <tr><th class="px-5 py-3 font-semibold">Barang</th><th class="px-5 py-3 font-semibold text-right">Support</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for s in itemset_sering %}
+                <tr><td class="px-5 py-2">{{ s.barang|join(' + ') }}</td><td class="px-5 py-2 text-right tabular-nums">{{ desimal(s.support) }}%</td></tr>
+                {% else %}
+                <tr><td colspan="2" class="px-5 py-6 text-center text-slate-500">Tidak ada.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </details>
+
+    <details class="bg-white rounded-2xl shadow-sm border border-slate-200">
+        <summary class="px-6 py-4 cursor-pointer text-lg font-bold text-slate-900">Cara membaca angka</summary>
+        <div class="px-6 pb-5 text-base text-slate-700 space-y-2">
+            <p><b>Support</b>: berapa persen struk yang memuat barang-barang itu bersamaan. Support minimal menyaring kombinasi yang terlalu jarang.</p>
+            <p><b>Confidence</b>: dari pembeli barang "jika", berapa persen yang juga membeli barang "maka".</p>
+            <p><b>Lift</b>: seberapa kuat hubungannya. Lift 2 artinya dua kali lebih sering dibeli bersama daripada kalau terjadi kebetulan.
+               Lift di atas 1 berarti benar-benar berhubungan; hanya aturan seperti ini yang dijadikan saran paket.</p>
+        </div>
+    </details>
+</div>
+{% endblock %}

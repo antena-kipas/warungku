@@ -14,6 +14,8 @@ from routes.kasir import kasir_bp
 from routes.inventori import inventori_bp
 from routes.riwayat import riwayat_bp
 from routes.barang_masuk import barang_masuk_bp
+from routes.bundling import bundling_bp
+from routes.foto_ai import foto_ai_bp
 
 app = Flask(__name__)
 
@@ -41,10 +43,14 @@ app.register_blueprint(kasir_bp)
 app.register_blueprint(inventori_bp)
 app.register_blueprint(riwayat_bp)
 app.register_blueprint(barang_masuk_bp)
+app.register_blueprint(bundling_bp)
+app.register_blueprint(foto_ai_bp)
 
 
 @app.errorhandler(413)
 def berkas_terlalu_besar(error):
+    if request.path.startswith('/foto-ai/'):
+        return {'ok': False, 'pesan': 'Ukuran foto terlalu besar (maksimal 8 MB sekali kirim).'}, 413
     flash('Gagal: ukuran gambar terlalu besar (maksimal 8 MB).', 'danger')
     return redirect(request.referrer or url_for('inventori.daftar_produk'))
 

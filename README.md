@@ -75,6 +75,9 @@ Buka http://localhost:5000 lalu login dengan `ADMIN_USERNAME` dan `ADMIN_PASSWOR
 | `routes/inventori.py` | Data barang dan unggah foto barang |
 | `routes/riwayat.py` | Riwayat transaksi per tanggal, cari nomor struk, batalkan struk (`/api/penjualan/<id>/batal`) |
 | `routes/barang_masuk.py` | Catat barang masuk (restok) dari supplier: stok bertambah, harga modal diperbarui (`/api/pembelian`) |
+| `ai/apriori.py` | Algoritma Apriori (ditulis sendiri): itemset sering, support, confidence, lift |
+| `routes/bundling.py` | Halaman Saran Bundling: Apriori dijalankan pada transaksi warung (`/bundling`) |
+| `routes/foto_ai.py` | Halaman Foto Latih AI: unggah foto per barang dan foto campuran, unduh dataset .zip (`/foto-ai`). Foto disimpan di `data_ai/foto` (tidak ikut git) |
 | `templates/_struk.html` | Tampilan struk cetak 58 mm, dipakai bersama oleh kasir dan riwayat |
 | `seed_demo.py` | Pengisi data contoh untuk demo |
 | `migrasi_sqlite_ke_postgres.py` | Pemindah data dari SQLite ke PostgreSQL (sekali pakai) |

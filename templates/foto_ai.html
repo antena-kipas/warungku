@@ -1,0 +1,303 @@
+{% extends 'base.html' %}
+{% block judul %}Foto Latih AI - Warungku{% endblock %}
+
+{% block kepala %}
+<style>
+    .zona.di-atas { border-color: #2563eb; background: #eff6ff; }
+    .tab[aria-selected="true"] { background: #fff; color: #1e3a8a; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+</style>
+{% endblock %}
+
+{% block isi %}
+<div class="max-w-7xl mx-auto">
+
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-5">
+        <div>
+            <h1 class="text-3xl font-extrabold text-slate-900">Foto Latih AI</h1>
+            <p class="text-slate-600 text-lg">Kumpulkan foto barang untuk melatih AI mengenali belanjaan dari foto.</p>
+        </div>
+        <a href="{{ url_for('foto_ai.unduh_dataset') }}" class="px-5 py-3 bg-slate-800 hover:bg-slate-900 text-white text-lg font-bold rounded-xl">
+            Unduh dataset (.zip)
+        </a>
+    </div>
+
+    <!-- PILIH JENIS FOTO -->
+    <div class="inline-flex bg-slate-200 rounded-xl p-1 mb-5" role="tablist">
+        <button type="button" class="tab px-5 py-3 rounded-lg text-lg font-bold text-slate-700" role="tab" data-tab="satuan" aria-selected="true">
+            Foto per barang <span id="jumlahSatuan" class="font-normal"></span>
+        </button>
+        <button type="button" class="tab px-5 py-3 rounded-lg text-lg font-bold text-slate-700" role="tab" data-tab="campuran" aria-selected="false">
+            Foto belanjaan campuran <span id="jumlahCampuran" class="font-normal"></span>
+        </button>
+    </div>
+
+    <!-- ================= TAB: FOTO PER BARANG ================= -->
+    <section id="tabSatuan">
+        <p class="text-base text-slate-700 bg-blue-50 border border-blue-100 rounded-xl p-4 mb-5">
+            Foto <b>satu barang saja</b> per foto, dari berbagai sudut (depan, samping, atas) dan cahaya yang berbeda.
+            Disarankan minimal <b>{{ target }} foto</b> untuk setiap barang. Foto ini dipakai AI untuk <b>mengenali nama barang</b>.
+        </p>
+
+        <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
+            <!-- Daftar barang -->
+            <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+                <label for="cariBarang" class="sr-only">Cari barang</label>
+                <input type="text" id="cariBarang" placeholder="Cari barang..." autocomplete="off"
+                       class="w-full p-3 mb-3 border-2 border-slate-300 rounded-xl text-lg focus:outline-none focus:border-blue-500">
+                <p id="ringkasanTarget" class="text-sm text-slate-600 mb-3"></p>
+                <ul id="daftarBarang" class="space-y-2 max-h-[60vh] overflow-y-auto pr-1"></ul>
+            </div>
+
+            <!-- Barang terpilih -->
+            <div class="lg:col-span-3 bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <p id="belumPilih" class="text-center text-lg text-slate-500 py-16">Pilih barang di sebelah kiri.</p>
+                <div id="panelBarang" hidden>
+                    <div class="flex items-center gap-4 mb-4">
+                        <div id="fotoBarangDipilih" class="w-16 h-16 rounded-xl overflow-hidden bg-slate-100 shrink-0"></div>
+                        <div>
+                            <h2 id="namaBarangDipilih" class="text-2xl font-extrabold text-slate-900"></h2>
+                            <p id="jumlahBarangDipilih" class="text-base text-slate-600"></p>
+                        </div>
+                    </div>
+                    <div data-zona="satuan"></div>
+                    <div id="galeriSatuan" class="grid grid-cols-3 sm:grid-cols-4 gap-3 mt-4"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= TAB: FOTO CAMPURAN ================= -->
+    <section id="tabCampuran" hidden>
+        <p class="text-base text-slate-700 bg-blue-50 border border-blue-100 rounded-xl p-4 mb-5">
+            Foto <b>beberapa barang sekaligus</b>, seperti belanjaan pelanggan di meja kasir: kadang bertumpuk, kadang berjauhan.
+            Foto ini dipakai melatih AI <b>menemukan letak setiap barang</b> (YOLO). Setelah diunduh, setiap barang di foto
+            diberi kotak dan nama di Roboflow atau Label Studio.
+        </p>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <div data-zona="campuran"></div>
+            <div id="galeriCampuran" class="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3 mt-4"></div>
+        </div>
+    </section>
+</div>
+
+<!-- Pesan singkat di atas layar -->
+<div id="pesan" role="status" aria-live="polite" hidden
+     class="fixed top-5 left-1/2 -translate-x-1/2 z-[70] max-w-2xl px-7 py-4 rounded-2xl text-xl font-bold shadow-2xl text-white text-center pointer-events-none"></div>
+
+<!-- Cetakan kotak unggah (dipakai di kedua tab) -->
+<template id="cetakanZona">
+    <label class="zona flex flex-col items-center justify-center text-center gap-2 p-8 border-4 border-dashed border-slate-300 hover:border-blue-500 rounded-2xl cursor-pointer transition-colors">
+        <svg class="w-14 h-14 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+        <span class="text-xl font-bold text-slate-900">Seret foto ke sini</span>
+        <span class="text-base text-slate-600">atau klik untuk memilih. Boleh banyak foto sekaligus.</span>
+        <span class="status-unggah text-base font-bold text-blue-800" hidden></span>
+        <input type="file" accept="image/jpeg,image/png,image/webp" multiple class="sr-only">
+    </label>
+</template>
+
+<script id="dataBarang" type="application/json">{{ barang|tojson }}</script>
+<script id="dataFoto" type="application/json">{{ foto|tojson }}</script>
+{% endblock %}
+
+{% block skrip %}
+<script>
+    const el = id => document.getElementById(id);
+    const aman = teks => String(teks).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const TARGET = {{ target }};
+    const PER_KIRIM = 5;          // foto dikirim 5 demi 5 supaya tidak melebihi batas ukuran sekali kirim
+    const SISI_TERPANJANG = 1280; // foto diperkecil dulu: cukup tajam untuk AI, jauh lebih ringan
+
+    const BARANG = JSON.parse(el('dataBarang').textContent);
+    let FOTO = JSON.parse(el('dataFoto').textContent);
+    let idDipilih = null;
+    let sedangUnggah = false;
+
+    let timerPesan;
+    function tampilkanPesan(teks, berhasil = true) {
+        const kotak = el('pesan');
+        kotak.textContent = teks;
+        kotak.classList.toggle('bg-green-700', berhasil);
+        kotak.classList.toggle('bg-red-700', !berhasil);
+        kotak.hidden = false;
+        clearTimeout(timerPesan);
+        timerPesan = setTimeout(() => { kotak.hidden = true; }, berhasil ? 3000 : 6000);
+    }
+
+    const jumlahFotoBarang = id => FOTO.filter(f => f.jenis === 'satuan' && f.id_barang === id).length;
+
+    // =====================================================================
+    // TAB
+    // =====================================================================
+    document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t === tab));
+        el('tabSatuan').hidden = tab.dataset.tab !== 'satuan';
+        el('tabCampuran').hidden = tab.dataset.tab !== 'campuran';
+    }));
+
+    // =====================================================================
+    // DAFTAR BARANG + JUMLAH FOTO
+    // =====================================================================
+    function tampilkanDaftarBarang() {
+        const kata = el('cariBarang').value.trim().toLowerCase();
+        el('daftarBarang').innerHTML = BARANG.filter(b => !kata || b.nama.toLowerCase().includes(kata)).map(b => {
+            const n = jumlahFotoBarang(b.id);
+            const cukup = n >= TARGET;
+            return `
+            <li>
+                <button type="button" data-id="${b.id}" class="w-full flex items-center gap-3 p-2 rounded-xl border-2 text-left
+                        ${b.id === idDipilih ? 'border-blue-600 bg-blue-50' : 'border-transparent hover:bg-slate-50'}">
+                    <div class="w-12 h-12 rounded-lg overflow-hidden bg-slate-100 shrink-0">${b.gambar ? `<img src="${aman(b.gambar)}" alt="" class="w-full h-full object-cover">` : ''}</div>
+                    <div class="flex-1 min-w-0">
+                        <p class="font-bold text-slate-900 leading-tight">${aman(b.nama)}</p>
+                        <div class="flex items-center gap-2 mt-1">
+                            <div class="flex-1 h-2 rounded-full bg-blue-100 overflow-hidden" aria-hidden="true">
+                                <div class="h-full rounded-full ${cukup ? 'bg-green-600' : 'bg-blue-600'}" style="width:${Math.min(100, n / TARGET * 100)}%"></div>
+                            </div>
+                            <span class="text-sm font-semibold whitespace-nowrap ${cukup ? 'text-green-800' : 'text-slate-700'}">${cukup ? '✓ ' : ''}${n}/${TARGET} foto</span>
+                        </div>
+                    </div>
+                </button>
+            </li>`;
+        }).join('');
+
+        const sudahCukup = BARANG.filter(b => jumlahFotoBarang(b.id) >= TARGET).length;
+        el('ringkasanTarget').textContent = `${sudahCukup} dari ${BARANG.length} barang sudah punya ${TARGET} foto atau lebih.`;
+        el('jumlahSatuan').textContent = `(${FOTO.filter(f => f.jenis === 'satuan').length})`;
+        el('jumlahCampuran').textContent = `(${FOTO.filter(f => f.jenis === 'campuran').length})`;
+    }
+
+    el('daftarBarang').addEventListener('click', event => {
+        const tombol = event.target.closest('button[data-id]');
+        if (tombol) pilihBarang(Number(tombol.dataset.id));
+    });
+    el('cariBarang').addEventListener('input', tampilkanDaftarBarang);
+
+    function pilihBarang(id) {
+        idDipilih = id;
+        const b = BARANG.find(x => x.id === id);
+        el('belumPilih').hidden = true;
+        el('panelBarang').hidden = false;
+        el('namaBarangDipilih').textContent = b.nama;
+        el('fotoBarangDipilih').innerHTML = b.gambar ? `<img src="${aman(b.gambar)}" alt="" class="w-full h-full object-cover">` : '';
+        tampilkanDaftarBarang();
+        tampilkanGaleri();
+    }
+
+    // =====================================================================
+    // GALERI
+    // =====================================================================
+    function kartuFoto(f) {
+        return `
+        <figure class="relative group rounded-xl overflow-hidden bg-slate-100 aspect-square">
+            <a href="${f.url}" target="_blank" rel="noopener"><img src="${f.url}" alt="" loading="lazy" class="w-full h-full object-cover"></a>
+            <button type="button" data-hapus="${f.id}" aria-label="Hapus foto"
+                    class="absolute top-1.5 right-1.5 px-2.5 py-1 rounded-lg bg-white/95 text-red-700 text-sm font-bold shadow hover:bg-red-50">Hapus</button>
+        </figure>`;
+    }
+
+    function tampilkanGaleri() {
+        if (idDipilih !== null) {
+            const milikBarang = FOTO.filter(f => f.jenis === 'satuan' && f.id_barang === idDipilih);
+            el('jumlahBarangDipilih').textContent = `${milikBarang.length} foto` +
+                (milikBarang.length < TARGET ? `, kurang ${TARGET - milikBarang.length} lagi dari yang disarankan` : ', sudah cukup');
+            el('galeriSatuan').innerHTML = milikBarang.map(kartuFoto).join('') ||
+                '<p class="col-span-full text-center text-slate-500 py-6">Belum ada foto untuk barang ini.</p>';
+        }
+        el('galeriCampuran').innerHTML = FOTO.filter(f => f.jenis === 'campuran').map(kartuFoto).join('') ||
+            '<p class="col-span-full text-center text-slate-500 py-6">Belum ada foto belanjaan campuran.</p>';
+    }
+
+    document.addEventListener('click', async event => {
+        const tombol = event.target.closest('button[data-hapus]');
+        if (!tombol) return;
+        if (!confirm('Hapus foto ini dari data latih AI?')) return;
+        const id = Number(tombol.dataset.hapus);
+        try {
+            const jawaban = await fetch(`/foto-ai/${id}/hapus`, { method: 'POST' });
+            if (jawaban.status === 401) { location.href = '/'; return; }
+            if (!jawaban.ok) throw new Error('Foto gagal dihapus.');
+            FOTO = FOTO.filter(f => f.id !== id);
+            tampilkanDaftarBarang();
+            tampilkanGaleri();
+        } catch (galat) {
+            tampilkanPesan(galat instanceof TypeError ? 'Aplikasi kasir tidak merespons.' : galat.message, false);
+        }
+    });
+
+    // =====================================================================
+    // UNGGAH FOTO (seret atau pilih)
+    // =====================================================================
+    async function perkecil(berkas) {
+        try {
+            const gambar = await createImageBitmap(berkas);
+            const skala = Math.min(1, SISI_TERPANJANG / Math.max(gambar.width, gambar.height));
+            const kanvas = document.createElement('canvas');
+            kanvas.width = Math.round(gambar.width * skala);
+            kanvas.height = Math.round(gambar.height * skala);
+            const kuas = kanvas.getContext('2d');
+            kuas.fillStyle = '#ffffff';
+            kuas.fillRect(0, 0, kanvas.width, kanvas.height);
+            kuas.drawImage(gambar, 0, 0, kanvas.width, kanvas.height);
+            const hasil = await new Promise(selesai => kanvas.toBlob(selesai, 'image/jpeg', 0.9));
+            return new File([hasil], 'foto.jpg', { type: 'image/jpeg' });
+        } catch (galat) {
+            return berkas;  // kalau gagal diperkecil, kirim apa adanya
+        }
+    }
+
+    async function unggah(jenis, daftarBerkas, statusEl) {
+        if (sedangUnggah) return;
+        const foto = [...daftarBerkas].filter(b => b.type.startsWith('image/'));
+        if (foto.length === 0) { tampilkanPesan('Tidak ada file foto yang dipilih.', false); return; }
+        if (jenis === 'satuan' && idDipilih === null) { tampilkanPesan('Pilih barangnya dulu.', false); return; }
+
+        sedangUnggah = true;
+        statusEl.hidden = false;
+        let berhasil = 0, gagal = 0;
+        try {
+            for (let i = 0; i < foto.length; i += PER_KIRIM) {
+                statusEl.textContent = `Mengunggah ${Math.min(i + PER_KIRIM, foto.length)} dari ${foto.length} foto...`;
+                const data = new FormData();
+                data.append('jenis', jenis);
+                if (jenis === 'satuan') data.append('id_barang', idDipilih);
+                for (const berkas of foto.slice(i, i + PER_KIRIM)) data.append('foto', await perkecil(berkas));
+
+                const jawaban = await fetch('/foto-ai/unggah', { method: 'POST', body: data });
+                if (jawaban.status === 401) { location.href = '/'; return; }
+                const hasil = await jawaban.json().catch(() => null);
+                if (hasil && hasil.foto) { FOTO = [...hasil.foto, ...FOTO]; berhasil += hasil.foto.length; }
+                if (!jawaban.ok || !hasil || !hasil.ok) gagal += PER_KIRIM - ((hasil && hasil.foto) ? hasil.foto.length : 0);
+                tampilkanDaftarBarang();
+                tampilkanGaleri();
+            }
+            if (gagal > 0) tampilkanPesan(`${berhasil} foto tersimpan, sebagian gagal diunggah.`, false);
+            else tampilkanPesan(`${berhasil} foto tersimpan.`);
+        } catch (galat) {
+            tampilkanPesan(`${berhasil} foto tersimpan. Sisanya gagal: aplikasi kasir tidak merespons.`, false);
+        } finally {
+            sedangUnggah = false;
+            statusEl.hidden = true;
+        }
+    }
+
+    // Pasang kotak unggah di kedua tab
+    document.querySelectorAll('[data-zona]').forEach(wadah => {
+        const jenis = wadah.dataset.zona;
+        wadah.appendChild(el('cetakanZona').content.cloneNode(true));
+        const zona = wadah.querySelector('.zona');
+        const input = wadah.querySelector('input[type=file]');
+        const status = wadah.querySelector('.status-unggah');
+        input.addEventListener('change', () => { unggah(jenis, input.files, status); input.value = ''; });
+        ['dragenter', 'dragover'].forEach(n => zona.addEventListener(n, e => { e.preventDefault(); zona.classList.add('di-atas'); }));
+        ['dragleave', 'drop'].forEach(n => zona.addEventListener(n, () => zona.classList.remove('di-atas')));
+        zona.addEventListener('drop', e => { e.preventDefault(); unggah(jenis, e.dataTransfer.files, status); });
+    });
+
+    // Foto yang terlepas di luar kotak jangan sampai dibuka browser
+    window.addEventListener('dragover', e => e.preventDefault());
+    window.addEventListener('drop', e => e.preventDefault());
+
+    tampilkanDaftarBarang();
+    tampilkanGaleri();
+</script>
+{% endblock %}
