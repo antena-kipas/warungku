@@ -1,9 +1,10 @@
+import uuid
 from datetime import timedelta
 
 from flask import Blueprint, jsonify, render_template, request
 from sqlalchemy.orm import joinedload, selectinload
 
-from database import db, waktu_sekarang, Barang, Penjualan, DetailPenjualan
+from database import db, antre_kejadian, waktu_sekarang, Barang, Penjualan, DetailPenjualan
 from helpers import url_gambar, wajib_login
 
 kasir_bp = Blueprint('kasir', __name__)
@@ -183,7 +184,8 @@ def simpan_penjualan():
         return jsonify(ok=False, pesan='Ada barang yang sudah tidak terdaftar. Muat ulang halaman kasir.'), 400
 
     # 3. Susun struk
-    penjualan = Penjualan(waktu_transaksi=waktu_sekarang(), tipe_penjualan=tipe, total_belanja=0)
+    penjualan = Penjualan(uuid=str(uuid.uuid4()), asal='PC',
+                          waktu_transaksi=waktu_sekarang(), tipe_penjualan=tipe, total_belanja=0)
     rincian = []
     for id_barang, jumlah in jumlah_per_barang.items():
         barang = peta_barang[id_barang]
@@ -202,6 +204,22 @@ def simpan_penjualan():
         barang.stok = max(barang.stok - jumlah, 0)
 
     db.session.add(penjualan)
-    db.session.commit()
+    db.session.flush()  # supaya id_penjualan terisi, untuk nomor struk
+    penjualan.nomor_struk = f'PC-{penjualan.id_penjualan:06d}'
+
+    # 4. Masukkan ke antrean kirim ke server (UUID kejadian = UUID struk).
+    #    Harga ikut dikirim karena PC pemegang harga untuk struk PC.
+    antre_kejadian('penjualan', {
+        'nomor_struk': penjualan.nomor_struk,
+        'waktu_transaksi': penjualan.waktu_transaksi.isoformat(),
+        'tipe': tipe,
+        'items': [{
+            'id_barang': d.id_barang,
+            'jumlah': d.jumlah,
+            'harga_satuan': d.harga_satuan,
+            'harga_beli_satuan': d.harga_beli_satuan,
+        } for d in penjualan.detail],
+    }, uuid_kejadian=penjualan.uuid)
+    db.session.commit()  # struk + antreannya tersimpan bersama
 
     return jsonify(ok=True, **penjualan.ke_dict(), stok={str(b.id_barang): b.stok for b in barang_list})

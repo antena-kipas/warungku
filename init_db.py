@@ -12,12 +12,13 @@ Tidak ada nilai bawaan di kode ini, supaya tidak ada password yang ikut tersimpa
 """
 import os
 import sys
+import uuid
 
 from sqlalchemy import text
 from werkzeug.security import generate_password_hash
 
 from app import app
-from database import db, User, KOLOM_TAMBAHAN
+from database import db, Penjualan, User, KOLOM_TAMBAHAN
 
 PANJANG_MINIMAL_PASSWORD = 8
 
@@ -45,6 +46,15 @@ with app.app_context():
     for tabel, kolom, tipe in KOLOM_TAMBAHAN:
         db.session.execute(text(f'ALTER TABLE {tabel} ADD COLUMN IF NOT EXISTS {kolom} {tipe}'))
     db.session.commit()
+
+    # 2b. Struk lama (dibuat sebelum ada sinkron) diberi uuid dan nomor struk
+    struk_lama = Penjualan.query.filter(Penjualan.uuid.is_(None)).all()
+    for penjualan in struk_lama:
+        penjualan.uuid = str(uuid.uuid4())
+        penjualan.nomor_struk = penjualan.nomor_struk or f'{penjualan.asal}-{penjualan.id_penjualan:06d}'
+    db.session.commit()
+    if struk_lama:
+        print(f'{len(struk_lama)} struk lama diberi uuid dan nomor struk.')
 
     # 3. Buat akun pertama kalau belum ada
     username = ambil_dari_env('ADMIN_USERNAME')

@@ -4,7 +4,7 @@ import uuid
 from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 from sqlalchemy.exc import IntegrityError
 
-from database import db, Barang
+from database import db, antre_kejadian, Barang
 from helpers import wajib_login
 
 inventori_bp = Blueprint('inventori', __name__)
@@ -62,6 +62,7 @@ def simpan_barang(barang, pesan_sukses):
     """Validasi lalu simpan barang (baru maupun hasil ubahan)."""
     gambar_lama = barang.gambar
     gambar_baru = None
+    stok_lama = barang.stok or 0  # barang baru: 0
     try:
         isi_dari_form(barang)
         if not barang.nama_barang:
@@ -72,6 +73,9 @@ def simpan_barang(barang, pesan_sukses):
         if gambar_baru:
             barang.gambar = gambar_baru
         db.session.add(barang)
+        db.session.flush()  # barang baru jadi punya id_barang; barcode kembar langsung ketahuan di sini
+        # Kabari server. Stok dikirim sebagai selisih: misal stok diubah 10 -> 12, yang dikirim +2.
+        antre_kejadian('barang_simpan', barang.ke_data_server(stok_selisih=barang.stok - stok_lama))
         db.session.commit()
     except ValueError as galat:
         db.session.rollback()

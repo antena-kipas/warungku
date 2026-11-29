@@ -2,20 +2,22 @@
 
 Posisi file ini dalam arsitektur proyek:
 
-    [Komputer kasir]                      [Server AI di internet]          [HP]
-    Flask Warungku  <-- file ini           FastAPI + model AI               Flutter
-    PostgreSQL lokal (localhost)           PostgreSQL sendiri (pgvector)    kirim foto
+    [Komputer kasir]                      [Server Warungku di internet]    [HP]
+    Flask Warungku  <-- file ini           FastAPI (warungku-server)        Flutter
+    PostgreSQL lokal (localhost)           PostgreSQL sendiri
 
 Database di sini HANYA milik komputer kasir: barang, transaksi, stok, akun login.
-Server AI punya database sendiri di proyek terpisah. Kasir tidak pernah membuka
+Server punya database sendiri di proyek terpisah. Kasir tidak pernah membuka
 database server, dan server tidak pernah membuka database kasir; keduanya bertukar
-data lewat jaringan (HTTP/WebSocket). Karena databasenya ada di komputer kasir,
-kasir tetap bisa berjualan walaupun internet mati.
+data lewat jaringan: PC MENGIRIM kejadian lewat HTTP (tabel antrean_kirim) dan
+MENERIMA kabar dari server lewat WebSocket (lihat sinkron_server.py). Karena
+databasenya ada di komputer kasir, kasir tetap bisa berjualan walaupun internet mati.
 
 SQLAlchemy dipakai sebagai penghubung Python ke PostgreSQL: tabel ditulis sebagai
 class Python (lihat bagian "Tabel-tabel" di bawah), bukan perintah SQL mentah.
 """
 import os
+import uuid as uuid_lib
 from datetime import datetime, timedelta, timezone
 
 from flask_sqlalchemy import SQLAlchemy
@@ -97,12 +99,36 @@ class Barang(db.Model):
             return self.harga_grosir or self.harga_eceran
         return self.harga_eceran or self.harga_grosir
 
+    def ke_data_server(self, stok_selisih):
+        """Isi kejadian 'barang_simpan' untuk server.
+
+        Yang dikirim PERUBAHAN stok (stok_selisih), bukan stok akhir, supaya tidak menimpa
+        penjualan HP yang terjadi bersamaan.
+        """
+        return {
+            'id_barang': self.id_barang,
+            'barcode': self.barcode,
+            'nama_barang': self.nama_barang,
+            'gambar': self.gambar,
+            'harga_beli': self.harga_beli,
+            'harga_eceran': self.harga_eceran,
+            'harga_grosir': self.harga_grosir,
+            'stok_selisih': stok_selisih,
+        }
+
 
 class Penjualan(db.Model):
     """Struk kasir."""
     __tablename__ = 'penjualan'
 
     id_penjualan = db.Column(db.Integer, primary_key=True)
+    # Tiga kolom untuk sinkron dengan server:
+    #   uuid        : kode unik struk, sama di PC dan server (juga dipakai sebagai UUID kejadiannya)
+    #   nomor_struk : 'PC-000123' untuk struk dari PC, 'HP-000045' untuk struk dari HP (dibuat server)
+    #   asal        : 'PC' atau 'HP'
+    uuid = db.Column(db.String(36), unique=True)
+    nomor_struk = db.Column(db.String(20), unique=True)
+    asal = db.Column(db.String(2), nullable=False, default='PC')
     waktu_transaksi = db.Column(db.DateTime, nullable=False, default=waktu_sekarang, index=True)
     tipe_penjualan = db.Column(db.String(10), nullable=False)  # 'Eceran' atau 'Grosir'
     total_belanja = db.Column(db.Integer, nullable=False)
@@ -120,6 +146,9 @@ class Penjualan(db.Model):
         """Isi struk dalam bentuk yang dipakai layar kasir dan halaman riwayat."""
         return {
             'id_penjualan': self.id_penjualan,
+            'uuid': self.uuid,
+            'nomor_struk': self.nomor_struk,
+            'asal': self.asal,
             'waktu': self.waktu_transaksi.strftime('%d/%m/%Y %H.%M'),
             'jam': self.waktu_transaksi.strftime('%H.%M'),
             'tipe': self.tipe_penjualan,
@@ -141,6 +170,9 @@ class Penjualan(db.Model):
 # Setiap menambah kolom baru ke tabel lama, catat di sini.
 KOLOM_TAMBAHAN = [
     ('penjualan', 'dibatalkan_pada', 'TIMESTAMP NULL'),
+    ('penjualan', 'uuid', 'VARCHAR(36) NULL UNIQUE'),
+    ('penjualan', 'nomor_struk', 'VARCHAR(20) NULL UNIQUE'),
+    ('penjualan', 'asal', "VARCHAR(2) NOT NULL DEFAULT 'PC'"),
 ]
 
 
@@ -177,6 +209,49 @@ class FotoLatih(db.Model):
     waktu_unggah = db.Column(db.DateTime, nullable=False, default=waktu_sekarang)
 
     barang = db.relationship('Barang')
+
+
+class AntreanKirim(db.Model):
+    """Kejadian yang menunggu dikirim ke server (sering disebut "outbox").
+
+    Setiap kali PC mengubah data (jual, batal, restok, simpan barang), satu baris ditambahkan
+    di sini DALAM COMMIT YANG SAMA dengan perubahannya. Jadi kalau internet mati, transaksinya
+    tetap tersimpan dan kejadiannya menunggu di sini. Petugas latar (sinkron_server.py)
+    mengirimnya berurutan, lalu menghapus barisnya setelah server menjawab "tercatat".
+    """
+    __tablename__ = 'antrean_kirim'
+
+    id_antrean = db.Column(db.Integer, primary_key=True)  # urutan kirim
+    uuid = db.Column(db.String(36), nullable=False, unique=True)
+    jenis = db.Column(db.String(20), nullable=False)  # barang_simpan / penjualan / pembatalan / restok
+    data = db.Column(db.JSON, nullable=False)
+    dibuat_pada = db.Column(db.DateTime, nullable=False, default=waktu_sekarang)
+    percobaan = db.Column(db.Integer, nullable=False, default=0)
+    # Terisi = server MENOLAK kejadian ini (misalnya barangnya tidak dikenal). Tidak dikirim lagi,
+    # supaya antrean di belakangnya tidak macet. Alasannya disimpan di pesan_galat.
+    ditolak_pada = db.Column(db.DateTime)
+    pesan_galat = db.Column(db.Text)
+
+
+def antre_kejadian(jenis, data, uuid_kejadian=None):
+    """Menambahkan satu kejadian ke antrean kirim. Belum di-commit: pemanggil yang meng-commit
+    bersama perubahan datanya."""
+    db.session.add(AntreanKirim(
+        uuid=uuid_kejadian or str(uuid_lib.uuid4()),
+        jenis=jenis,
+        data=data,
+        dibuat_pada=waktu_sekarang(),
+    ))
+
+
+class StatusSinkron(db.Model):
+    """Catatan kecil milik sinkron. Saat ini hanya satu: 'versi_terakhir', yaitu nomor kejadian
+    terakhir dari server yang sudah diterapkan di PC. Saat tersambung lagi, PC meminta
+    "kejadian sesudah versi ini" supaya penjualan HP selama PC mati tidak terlewat."""
+    __tablename__ = 'status_sinkron'
+
+    kunci = db.Column(db.String(40), primary_key=True)
+    nilai = db.Column(db.String(200), nullable=False)
 
 
 class Supplier(db.Model):

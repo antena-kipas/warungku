@@ -8,7 +8,7 @@ from flask import Blueprint, jsonify, render_template, request
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload, selectinload
 
-from database import db, waktu_sekarang, Barang, Pembelian, DetailPembelian, Supplier
+from database import db, antre_kejadian, waktu_sekarang, Barang, Pembelian, DetailPembelian, Supplier
 from helpers import url_gambar, wajib_login
 
 barang_masuk_bp = Blueprint('barang_masuk', __name__)
@@ -97,6 +97,11 @@ def simpan_barang_masuk():
         barang.harga_beli = harga
 
     db.session.add(pembelian)
+    # Kabari server: stok bertambah dan harga modal berubah (nama supplier tidak dikirim)
+    antre_kejadian('restok', {'items': [
+        {'id_barang': id_barang, 'jumlah': jumlah, 'harga_beli_satuan': harga}
+        for id_barang, (jumlah, harga) in isian.items()
+    ]})
     db.session.commit()
 
     return jsonify(ok=True, **pembelian.ke_dict(), stok={str(b.id_barang): b.stok for b in barang_list})

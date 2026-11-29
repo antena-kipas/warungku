@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, jsonify, redirect, render_template, request, url_for
 from sqlalchemy.orm import joinedload, selectinload
 
-from database import db, waktu_sekarang, Penjualan, DetailPenjualan
+from database import db, antre_kejadian, waktu_sekarang, Penjualan, DetailPenjualan
 from helpers import wajib_login
 
 riwayat_bp = Blueprint('riwayat', __name__)
@@ -82,6 +82,8 @@ def batalkan_penjualan(id_penjualan):
     for baris in penjualan.detail:
         baris.barang.stok += baris.jumlah  # barang kembali ke rak
     penjualan.dibatalkan_pada = waktu_sekarang()
+    # Kabari server: cukup sebut uuid struknya, server yang mengembalikan stoknya sendiri
+    antre_kejadian('pembatalan', {'uuid_penjualan': penjualan.uuid})
     db.session.commit()
 
     return jsonify(ok=True, **penjualan.ke_dict())

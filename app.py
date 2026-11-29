@@ -56,4 +56,12 @@ def berkas_terlalu_besar(error):
 
 
 if __name__ == '__main__':
+    # Petugas sinkron ke server (lihat sinkron_server.py) hanya dinyalakan saat aplikasi
+    # dijalankan dengan "python app.py", bukan saat file ini diimpor init_db.py/seed_demo.py.
+    # Dengan debug=True Flask berjalan dalam dua proses (pengawas + proses utama yang bisa
+    # dimuat ulang). WERKZEUG_RUN_MAIN = 'true' hanya di proses utama, jadi petugasnya
+    # tidak menyala dua kali.
+    if os.environ.get('WERKZEUG_RUN_MAIN') == 'true':
+        from sinkron_server import mulai_sinkron
+        mulai_sinkron(app)
     app.run(debug=True)
