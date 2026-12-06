@@ -20,11 +20,22 @@ from itertools import combinations
 
 
 def hitung_support(calon, transaksi):
-    """Menghitung support setiap calon itemset dengan memeriksa semua transaksi."""
+    """Menghitung support setiap calon itemset.
+
+    Semua calon dalam satu putaran berukuran sama (k barang). Untuk setiap keranjang dibuat
+    semua kombinasi k barang dari isinya, lalu hitungan ditambah kalau kombinasi itu termasuk
+    calon (langkah "subset" pada Apriori). Isi keranjang warung rata-rata hanya 3-4 barang,
+    jadi kombinasinya sedikit: jauh lebih cepat daripada mencocokkan ribuan calon satu per
+    satu ke setiap keranjang, dengan hasil hitungan yang sama persis.
+    """
+    if not calon:
+        return {}
     jumlah = {itemset: 0 for itemset in calon}
+    k = len(next(iter(calon)))  # ukuran calon pada putaran ini
     for keranjang in transaksi:
-        for itemset in calon:
-            if itemset <= keranjang:  # semua barang di itemset ada di keranjang ini
+        for bagian in combinations(keranjang, k):  # keranjang < k barang -> tidak ada kombinasi
+            itemset = frozenset(bagian)
+            if itemset in jumlah:  # kombinasi ini salah satu calon
                 jumlah[itemset] += 1
     n = len(transaksi)
     return {itemset: hitung / n for itemset, hitung in jumlah.items()}
@@ -96,7 +107,11 @@ def buat_aturan(itemset_sering, min_confidence):
                     'maka': maka,
                     'support': support_gabungan,
                     'confidence': confidence,
-                    'lift': confidence / itemset_sering[maka],
+                    # lift = confidence / support(B), ditulis dalam bentuk setara
+                    # support(A dan B) / (support(A) x support(B)). Bentuk ini memberi angka yang
+                    # persis sama untuk A -> B dan B -> A, sehingga saat lift-nya seri urutan
+                    # ditentukan oleh confidence (arah dengan persentase lebih besar didahulukan).
+                    'lift': support_gabungan / (itemset_sering[jika] * itemset_sering[maka]),
                 })
     aturan.sort(key=lambda a: (a['lift'], a['confidence']), reverse=True)
     return aturan

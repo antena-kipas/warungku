@@ -18,6 +18,19 @@
     <div class="mb-6">
         <h1 class="text-3xl font-extrabold text-slate-900">Saran Bundling</h1>
         <p class="text-slate-600 text-lg">Barang yang sering dibeli bersamaan, dihitung dari riwayat transaksi dengan algoritma Apriori.</p>
+
+        <!-- Tempat perhitungan: di server (biasa) atau di komputer ini (cadangan saat server tidak terjangkau) -->
+        {% if sumber == 'server' %}
+        <p class="inline-flex flex-wrap items-center gap-2 mt-3 px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-base font-semibold">
+            Dihitung di server Warungku
+            <span class="font-normal text-emerald-700">(semua struk PC dan HP{% if versi_server %}, data versi {{ versi_server }}{% endif %}{% if dihitung_pada %}, dihitung {{ dihitung_pada.replace('T', ' ')[:16] }}{% endif %})</span>
+        </p>
+        {% else %}
+        <p class="inline-flex flex-wrap items-center gap-2 mt-3 px-4 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-base font-semibold">
+            Server tidak terjangkau, dihitung di komputer ini
+            <span class="font-normal text-amber-800">({{ alasan_gagal }})</span>
+        </p>
+        {% endif %}
     </div>
 
     <!-- PENGATURAN -->
@@ -32,7 +45,7 @@
         </div>
         <div>
             <label for="support" class="block text-sm font-bold text-slate-600 mb-1">SUPPORT MINIMAL (%)</label>
-            <input type="number" id="support" name="support" step="0.5" min="0.5" max="50" value="{{ '%g' % min_support }}"
+            <input type="number" id="support" name="support" step="0.1" min="{{ '%g' % support_terkecil }}" max="50" value="{{ '%g' % min_support }}"
                    class="w-36 p-3 border-2 border-slate-300 rounded-xl text-lg">
         </div>
         <div>
@@ -147,7 +160,8 @@
             <p><b>Support</b>: berapa persen struk yang memuat barang-barang itu bersamaan. Support minimal menyaring kombinasi yang terlalu jarang.</p>
             <p><b>Confidence</b>: dari pembeli barang "jika", berapa persen yang juga membeli barang "maka".</p>
             <p><b>Lift</b>: seberapa kuat hubungannya. Lift 2 artinya dua kali lebih sering dibeli bersama daripada kalau terjadi kebetulan.
-               Lift di atas 1 berarti benar-benar berhubungan; hanya aturan seperti ini yang dijadikan saran paket.</p>
+               Lift sedikit di atas 1 kebanyakan hanya kebetulan, jadi yang dijadikan saran paket hanya aturan dengan
+               lift {{ desimal(batas_lift) }} ke atas (sama dengan batas di notebook KCB). Semua aturan tetap tampil di tabel di atas.</p>
         </div>
     </details>
 </div>
